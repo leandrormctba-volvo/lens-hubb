@@ -32,7 +32,7 @@ with psycopg.connect(uri, autocommit=True) as adm:
     adm.execute("create database lens")
 con = psycopg.connect(uri.rsplit("/", 1)[0] + "/lens", autocommit=True)
 con.execute(IMITACAO)
-sql = (Path(__file__).parent.parent / "migrations" / "0001_base.sql").read_text(encoding="utf-8")
+sql = "\n".join(m.read_text(encoding="utf-8") for m in sorted((Path(__file__).parent.parent / "migrations").glob("*.sql")))
 if not con.execute("select 1 from pg_available_extensions where name = 'pgcrypto'").fetchone():
     print("aviso: pgcrypto não existe neste banco de teste; o embaralhamento da senha foi imitado")
     con.execute(CRIPTO_FALSA)
@@ -106,7 +106,7 @@ def evento(u, titulo, tipo="publico", preco=1990, pacote=5990):
 
 
 def fotos(u, ev, n, pronta=True):
-    ids = [como(u, A, "insert into public.fotos (evento_id, numero) values (%s, %s) returning id", ev, i + 1)[0][0] for i in range(n)]
+    ids = [como(u, A, "select id from public.nova_foto(%s)", ev)[0][0] for _ in range(n)]
     if pronta:
         como(None, S, "update public.fotos set pronta = true where evento_id = %s", ev)
     return ids
@@ -127,7 +127,8 @@ fp = fotos(caio, festa, 4)
 
 barra("mudar preço do evento de outro", caio, A, "update public.eventos set preco = 100 where id = %s", corrida, zero=True)
 barra("apagar evento de outro", caio, A, "delete from public.eventos where id = %s", corrida, zero=True)
-barra("enviar foto no evento de outro", caio, A, "insert into public.fotos (evento_id, numero) values (%s, 99)", corrida)
+barra("enviar foto no evento de outro", caio, A, "select * from public.nova_foto(%s)", corrida)
+barra("criar foto sem passar pelo servidor", ana, A, "insert into public.fotos (evento_id, numero) values (%s, 99)", corrida)
 barra("fotógrafo marca foto como pronta", ana, A, "update public.fotos set pronta = true")
 barra("fotógrafo desfaz remoção da administração", ana, A, "update public.eventos set removido = false where id = %s", corrida)
 confere("fotos de galeria privada não aparecem", como(mari, A, "select id from public.fotos where evento_id = %s", festa), [])
@@ -198,6 +199,37 @@ barra("admin do site lê credenciais", dono, A, "select * from public.contas_pag
 barra("fotógrafo muda a comissão", ana, A, "update public.configuracoes set comissao_pct = 0", zero=True)
 confere("admin muda a comissão", como(dono, A, "update public.configuracoes set comissao_pct = 15"), 1)
 confere("venda antiga mantém a comissão", tot(um)[1], 199)
+
+# --- envio de fotos (0002) ---
+PREV = "insert into storage.objects (bucket_id, name) values ('previas', %s)"
+nf, num = como(ana, A, "select * from public.nova_foto(%s)", corrida)[0]
+confere("numeração continua", num, 9)
+barra("publicar foto sem os arquivos", ana, A, "select public.foto_pronta(%s)", nf)
+barra("prévia no evento de outro", caio, A, PREV, f"{corrida}/{nf}.jpg")
+barra("prévia de galeria privada em área pública", caio, A, PREV, f"{festa}/{fp[0]}.jpg")
+como(ana, A, ENV, arq(ana, corrida, nf))
+como(ana, A, PREV, f"{corrida}/{nf}.jpg")
+barra("outro publica a minha foto", caio, A, "select public.foto_pronta(%s)", nf)
+como(ana, A, "select public.foto_pronta(%s)", nf)
+confere("vira capa do evento", como(None, "anon", "select capa from public.eventos where id = %s", corrida), [(nf,)])
+como(ana, A, "select public.marcar_foto(%s, array['55', ' 55 ', '', 'Zé'])", nf)
+confere("marcação sem repetir", sorted(x[0] for x in como(ana, A, "select termo from public.marcacoes where foto_id = %s", nf)), ["55", "Zé"])
+barra("marcar a foto de outro pela função", caio, A, "select public.marcar_foto(%s, array['1'])", nf)
+APAGA = "delete from storage.objects where name = %s"
+barra("apagar arquivo de outro", caio, A, APAGA, arq(ana, corrida, nf), zero=True)
+barra("apagar original vendido", ana, A, APAGA, arq(ana, corrida, fa[0]), zero=True)
+confere("apagar o que não vendeu", (como(ana, A, APAGA, arq(ana, corrida, nf)), como(ana, A, APAGA, f"{corrida}/{nf}.jpg"), como(ana, A, "delete from public.fotos where id = %s", nf)), (1, 1, 1))
+confere("outra foto assume a capa", como(None, "anon", "select capa from public.eventos where id = %s", corrida), [(fa[0],)])
+vazio = evento(caio, "Evento para apagar")
+fotos(caio, vazio, 2)
+confere("apagar evento sem venda", como(caio, A, "delete from public.eventos where id = %s", vazio), 1)
+VENDA = "select public.evento_tem_venda(%s)"
+confere("venda paga e pagamento em andamento prendem o evento", (como(ana, A, VENDA, corrida)[0][0], como(caio, A, VENDA, show)[0][0]), (True, True))
+barra("apagar foto com pagamento em andamento", caio, A, "delete from public.fotos where id = %s", fc[0])
+con.execute("update public.pedidos set criado_em = now() - interval '3 hours' where situacao = 'pendente'")
+confere("pedido abandonado não prende", (como(caio, A, VENDA, show)[0][0], como(caio, A, "delete from public.fotos where id = %s", fc[0])), (False, 1))
+barra("fotógrafo lê contatos dos outros", ana, A, "select * from public.admin_fotografos()")
+confere("admin vê contatos e vendas", [(r[0], r[12]) for r in como(dono, A, "select * from public.admin_fotografos()") if r[0] == ana], [(ana, 1990)])
 
 # --- galerias privadas ---
 g = como(caio, A, "select public.criar_galeria(%s, 'Helena', 'flor2026', %s)", festa, fp[:3] + [fa[0]])[0][0]
