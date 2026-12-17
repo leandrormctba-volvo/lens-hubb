@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Lens Hubb">
+  <defs>
+    <radialGradient id="corpo" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#07080C"/><stop offset=".55" stop-color="#14161E"/><stop offset=".82" stop-color="#0A0B10"/><stop offset="1" stop-color="#2B2E37"/></radialGradient>
+    <radialGradient id="rosa" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FF8FB1"/><stop offset=".45" stop-color="#C4407A" stop-opacity=".75"/><stop offset="1" stop-color="#6A1E55" stop-opacity="0"/></radialGradient>
+    <radialGradient id="azul" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#8FE0FF"/><stop offset=".45" stop-color="#2F8FCB" stop-opacity=".75"/><stop offset="1" stop-color="#123A63" stop-opacity="0"/></radialGradient>
+    <linearGradient id="aro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8B909C"/><stop offset=".5" stop-color="#3A3E49"/><stop offset="1" stop-color="#6E7480"/></linearGradient>
+    <clipPath id="vidro"><circle cx="32" cy="32" r="15.5"/></clipPath>
+  </defs>
+  <g fill="none" stroke="#F39A1B" stroke-width="4.4" stroke-linecap="butt">
+    <path d="M4.2 19V12a7.8 7.8 0 0 1 7.8-7.8h7"/><path d="M45 4.2h7a7.8 7.8 0 0 1 7.8 7.8v7"/>
+    <path d="M59.8 45v7a7.8 7.8 0 0 1-7.8 7.8h-7"/><path d="M19 59.8h-7A7.8 7.8 0 0 1 4.2 52v-7"/>
+  </g>
+  <circle cx="32" cy="32" r="21.5" fill="url(#corpo)" stroke="url(#aro)" stroke-width="1.8"/>
+  <circle cx="32" cy="32" r="16.6" fill="none" stroke="#3B3F4B" stroke-width=".9"/>
+  <g clip-path="url(#vidro)"><ellipse cx="25" cy="25" rx="11" ry="8" transform="rotate(-42 25 25)" fill="url(#rosa)"/><ellipse cx="39.5" cy="40" rx="9.5" ry="6" transform="rotate(-42 39.5 40)" fill="url(#azul)"/></g>
+  <circle cx="32" cy="32" r="5.2" fill="#050609" stroke="#2B2E37" stroke-width=".8"/>
+</svg>
