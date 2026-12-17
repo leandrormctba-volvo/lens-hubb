@@ -29,6 +29,18 @@ A senha do banco e a chave **Secret / service_role** ficam só com você. Não m
 | Termos de uso, política de privacidade e contrato com fotógrafos | Advogado |
 | Primeiro evento real, com um fotógrafo conhecido | Você |
 
+## Mercado Pago: o que fazer
+
+Conferido na documentação oficial em 17/12/2026: [requisitos](https://www.mercadopago.com.br/developers/pt/docs/split-payments/split-1-1/prerequisites), [criar a aplicação](https://www.mercadopago.com.br/developers/pt/docs/split-payments/split-1-1/integration-configuration/create-configuration) e [cobrança com comissão](https://www.mercadopago.com.br/developers/pt/docs/split-payments/split-1-1/integration-configuration/integrate-marketplace).
+
+1. Crie a conta de **vendedor** da Lens Hubb e complete a verificação de identidade até o **nível 6** (eles chamam de KYC 6).
+2. Em **Suas integrações**, clique em **Criar aplicação**. Escolha **Pagamentos online**, **Checkout Pro** e o modelo **Marketplace**.
+3. Pare aí. O campo **Redirect URL** e as chaves entram depois, na etapa de ligar o pagamento. Não cole o Access Token nem o Client Secret no chat, no GitHub ou no site.
+
+Como a divisão funciona: cada fotógrafo conecta a conta dele à Lens Hubb. A taxa do Mercado Pago sai da parte do fotógrafo, e depois a comissão da Lens Hubb. A autorização vale 6 meses e precisa ser renovada. Numa devolução, cada um devolve a sua parte; se o fotógrafo não tiver saldo, a Lens Hubb devolve pelo menos a dela.
+
+Pergunte ao atendimento, porque essas páginas não dizem: se pode ser CPF, MEI ou CNPJ, se o Pix entra na divisão e quais são as taxas.
+
 ## Bom saber
 
 - **O endereço atual é só para conferência.** O GitHub Pages não permite lojas, então o site de verdade vai para outra hospedagem, com o seu domínio.
