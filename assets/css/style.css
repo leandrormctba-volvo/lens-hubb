@@ -516,3 +516,6 @@ table.opts td:first-child { font-weight: 700; }
 }
 /* Em telas estreitas, a faixa do menu do painel tem só a altura dela */
 @media (max-width: 760px) { .admin { grid-template-rows: auto 1fr; } }
+/* Foto em pé não estica o cartão do evento */
+.card .cover { overflow: hidden; }
+.card .cover img { position: absolute; inset: 0; }
