@@ -8,6 +8,8 @@ Use sempre o seu **e-mail pessoal** nestas contas, não o da empresa. Elas guard
 - [x] Banco de dados e regras de segurança instalados
 - [x] Regras conferidas no Supabase real: 19 de 19 (`supabase/testes/testar_no_supabase.sql`)
 - [x] Endereço e chave pública em `assets/js/config.js`
+- [x] Site real, em teste: https://leandrormctba-volvo.github.io/lens-hubb/real/ (contas, página do fotógrafo, aprovação, eventos, envio de fotos com marca d'água, busca e carrinho)
+- [ ] **Agora:** criar a primeira conta no site real e transformá-la em administrador
 
 A senha do banco e a chave **Secret / service_role** ficam só com você. Não mande para ninguém nem cole no site.
 
@@ -15,8 +17,7 @@ A senha do banco e a chave **Secret / service_role** ficam só com você. Não m
 
 | Etapa | Quem faz |
 |---|---|
-| **Próxima:** ligar logins, eventos, fotos e painéis ao banco | Claude |
-| Gerar a marca d'água e liberar o original só depois do pagamento | Claude |
+| Galerias privadas com senha e botão de baixar o original depois da compra | Claude |
 | Criar a conta no Mercado Pago (CNPJ ou MEI, de preferência) e a aplicação com divisão de pagamentos | Você |
 | Ligar Pix e cartão e testar com dinheiro de teste | Claude e você |
 | Contratar o envio de e-mails (confirmação de conta e nova senha). O e-mail que vem no Supabase é só para testes | Você, com a ajuda do Claude |
@@ -34,7 +35,7 @@ A senha do banco e a chave **Secret / service_role** ficam só com você. Não m
 
 ## O que as regras do banco garantem
 
-Foram testadas com `supabase/testes/testar_regras.py` num banco temporário, incluindo tentativas de fraude:
+Foram testadas com `supabase/testes/testar_regras.py` num banco temporário (93 testes), incluindo tentativas de fraude:
 
 - Cada fotógrafo só vê e muda o que é dele, e só aparece no site depois de aprovado.
 - O preço é calculado no servidor. O cliente não consegue mudar o valor nem marcar um pedido como pago.

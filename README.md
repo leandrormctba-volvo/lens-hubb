@@ -4,7 +4,9 @@ Plataforma de venda de fotos de eventos. Cada fotógrafo cria a própria página
 
 **Site para conferência:** https://leandrormctba-volvo.github.io/lens-hubb/
 
-> Esta versão é uma **demonstração**. Eventos, contas, vendas e pagamentos são fictícios e ficam salvos só no navegador de quem usa. Não use senhas reais.
+**Site real, em teste:** https://leandrormctba-volvo.github.io/lens-hubb/real/ (código em `real/`, banco em `supabase/`)
+
+> A versão de conferência é uma **demonstração**. Eventos, contas, vendas e pagamentos são fictícios e ficam salvos só no navegador de quem usa. Não use senhas reais.
 
 ## Quem entra e por onde
 
