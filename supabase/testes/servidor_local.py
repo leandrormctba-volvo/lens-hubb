@@ -29,7 +29,7 @@ with psycopg.connect(URI, autocommit=True) as c:
         c.execute(re.search(nome + r' = """(.*?)"""', imitacao, re.S).group(1))
     for m in sorted((RAIZ / "supabase" / "migrations").glob("*.sql")):
         c.execute(m.read_text(encoding="utf-8").replace("create extension if not exists pgcrypto with schema extensions;", ""))
-SENHAS, ARQUIVOS = {}, {}
+SENHAS, ARQUIVOS, LINKS = {}, {}, {}
 NOME = re.compile(r"^[a-z_]+$")
 
 
@@ -65,7 +65,7 @@ class H(SimpleHTTPRequestHandler):
     def sql(self, q, p=()):
         u = self.uid()
         with psycopg.connect(URI) as c:
-            c.execute("select set_config('request.uid', %s, true)", (u or "",))
+            c.execute("select set_config('request.uid', %s, true), set_config('request.headers', %s, true)", (u or "", json.dumps({k.lower(): v for k, v in self.headers.items()})))
             c.execute("set local role " + ("authenticated" if u else "anon"))
             cur = c.execute(q, p)
             return cur.fetchall() if cur.description else cur.rowcount
@@ -167,6 +167,23 @@ class H(SimpleHTTPRequestHandler):
 
     def arquivos(self, u, corpo):
         r = unquote(u.path.split("/storage/v1/object/")[1])
+        if r.startswith("sign/"):  # link temporário: só sai se a regra do banco deixar ler o arquivo
+            r = r[5:]
+            if self.command == "GET":
+                b = ARQUIVOS.get(r) if dict(parse_qsl(u.query)).get("token") == LINKS.get(r) else None
+                return self.manda(200, b, "image/jpeg") if b else self.manda(400, {"message": "link inválido"})
+
+            def link(n):
+                balde, _, nome = n.partition("/")
+                if not self.sql("select 1 from storage.objects where bucket_id = %s and name = %s", (balde, nome)):
+                    return None
+                LINKS[n] = uuid.uuid4().hex
+                return f"/object/sign/{n}?token={LINKS[n]}"
+            d = json.loads(corpo)
+            if "paths" in d:
+                return self.manda(200, [{"path": p, "signedURL": link(f"{r}/{p}"), "error": None} for p in d["paths"]])
+            l = link(r)
+            return self.manda(200, {"signedURL": l}) if l else self.manda(400, {"statusCode": "404", "error": "not_found", "message": "Object not found"})
         if self.command == "GET":
             b = ARQUIVOS.get(r.removeprefix("public/")) if r.startswith("public/previas/") else None
             return self.manda(200, b, "image/jpeg") if b else self.manda(404, {"message": "not found"})
@@ -197,6 +214,14 @@ class H(SimpleHTTPRequestHandler):
                 with psycopg.connect(URI, autocommit=True) as c:
                     c.execute("update public.perfis set papel = 'admin' where id = %s", (SENHAS[parse_qsl(u.query)[0][1]][0],))
                 return self.manda(200, {})
+            if u.path == "/teste/pagar":  # faz uma compra já paga, como o Mercado Pago vai confirmar no futuro
+                d = json.loads(corpo)
+                with psycopg.connect(URI, autocommit=True) as c:
+                    c.execute("update public.fotografos set recebe_pagamento = true")
+                n = self.sql("select public.criar_pedido(%s::uuid[])", (d["fotos"],))[0][0]
+                with psycopg.connect(URI, autocommit=True) as c:
+                    c.execute("select public.confirmar_pagamento(id, 'teste-' || id, total) from public.pedidos where id = %s", (n,))
+                return self.manda(200, {"pedido": n})
             for p, f in (("/rest/v1/", self.rest), ("/auth/v1/", self.auth), ("/storage/v1/object/", self.arquivos)):
                 if p in u.path:
                     return f(u, corpo)

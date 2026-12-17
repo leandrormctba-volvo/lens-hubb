@@ -1,5 +1,6 @@
 """Testa o banco da Lens Hubb num PostgreSQL temporário, inclusive com tentativas de fraude.
 Uso: pip install pgserver "psycopg[binary]" e depois: python testar_regras.py <pasta-temporaria>"""
+import json
 import sys
 import uuid
 from pathlib import Path
@@ -231,26 +232,95 @@ confere("pedido abandonado não prende", (como(caio, A, VENDA, show)[0][0], como
 barra("fotógrafo lê contatos dos outros", ana, A, "select * from public.admin_fotografos()")
 confere("admin vê contatos e vendas", [(r[0], r[12]) for r in como(dono, A, "select * from public.admin_fotografos()") if r[0] == ana], [(ana, 1990)])
 
-# --- galerias privadas ---
-g = como(caio, A, "select public.criar_galeria(%s, 'Helena', 'flor2026', %s)", festa, fp[:3] + [fa[0]])[0][0]
-barra("criar galeria no evento de outro", ana, A, "select public.criar_galeria(%s, 'X y', 'flor2026', %s)", festa, fp)
-ABRE = "select public.abrir_galeria(%s, %s)"
-r = como(None, "anon", ABRE, g, "flor2026")[0][0]
-confere("senha certa abre, sem foto de outro evento", (r["ok"], len(r["fotos"])), (True, 3))
+# --- galerias privadas (0003) ---
+confere("evento privado não aparece para o público", (como(None, "anon", "select id from public.eventos where id = %s", festa), como(mari, A, "select id from public.eventos where id = %s", festa)), ([], []))
+confere("dono e admin veem o evento privado", (len(como(caio, A, "select id from public.eventos where id = %s", festa)), len(como(dono, A, "select id from public.eventos where id = %s", festa))), (1, 1))
+CRIA = "select public.criar_galeria(%s, %s, %s, %s)"
+g = como(caio, A, CRIA, festa, "Helena", "flor2026", [1, 2, 3, 99])[0][0]
+barra("criar galeria no evento de outro", ana, A, CRIA, festa, "Xis", "flor2026", None)
+barra("galeria em evento público", caio, A, CRIA, show, "Xis", "flor2026", None)
+barra("senha curta", caio, A, CRIA, festa, "Xis", "abc", None)
+barra("números que não existem", caio, A, CRIA, festa, "Xis", "flor2026", [77])
+barra("visitante cria galeria", None, "anon", CRIA, festa, "Xis", "flor2026", None)
+ABRE, VER, SEL = "select public.abrir_galeria(%s, %s)", "select public.ver_galeria(%s)", "select public.enviar_selecao(%s, %s, %s)"
+confere("senha errada não dá acesso", como(None, "anon", ABRE, g, "errada")[0][0], {"ok": False, "motivo": "senha"})
+t = como(None, "anon", ABRE, g, "flor2026")[0][0]["acesso"]
+r = como(None, "anon", VER, t)[0][0]
+confere("acesso mostra só as fotos escolhidas", (r["cliente"], r["titulo"], [f["id"] for f in r["fotos"]]), ("Helena", "Casamento Teste", [str(x) for x in fp[:3]]))
+confere("acesso inventado não abre", como(None, "anon", VER, uuid.uuid4()), [(None,)])
 barra("ler a senha embaralhada", caio, A, "select senha_hash from public.galerias")
-r = como(None, "anon", "select public.enviar_selecao(%s, 'flor2026', %s, 'oi')", g, [fp[0], fp[3], fa[0]])[0][0]
-confere("seleção só aceita fotos da galeria", (r["ok"], con.execute("select fotos from public.selecoes").fetchone()[0]), (True, [fp[0]]))
+barra("ler os acessos", caio, A, "select * from public.galeria_acessos")
+barra("visitante lista as galerias", None, "anon", "select id from public.galerias")
+
+GAL = "insert into storage.objects (bucket_id, name) values ('galerias', %s)"
+for f in fp:
+    como(caio, A, GAL, f"{festa}/{f}.jpg")
+barra("prévia privada no evento de outro", ana, A, GAL, f"{festa}/{uuid.uuid4()}.jpg")
+barra("prévia pública na área privada", caio, A, GAL, f"{show}/{fc[1]}.jpg")
+
+
+def ve(uid, acesso):
+    """O que dá para abrir na área das galerias, com o cabeçalho que o site manda."""
+    with con.transaction():
+        con.execute("select set_config('request.uid', %s, true), set_config('request.headers', %s, true)", (str(uid or ""), json.dumps({"x-galeria": str(acesso)} if acesso else {})))
+        con.execute("set local role " + (A if uid else "anon"))
+        return len(con.execute("select name from storage.objects where bucket_id = 'galerias'").fetchall())
+
+
+confere("sem senha não vê foto nenhuma", (ve(None, None), ve(mari, None), ve(ana, None), ve(None, uuid.uuid4()), ve(None, "' or 1=1 --")), (0, 0, 0, 0, 0))
+confere("com a senha vê só as da galeria", (ve(None, t), ve(mari, t)), (3, 3))
+confere("fotógrafo vê as dele", ve(caio, None), 4)
+como(None, "anon", SEL, t, [fp[0], fp[0], fp[3], fa[0]], " oi ")
+confere("seleção só aceita fotos da galeria", con.execute("select fotos, recado from public.selecoes").fetchone(), ([fp[0]], "oi"))
+barra("seleção vazia", None, "anon", SEL, t, [fp[3]], "")
+barra("seleção sem acesso", None, "anon", SEL, uuid.uuid4(), [fp[0]], "")
 confere("fotógrafo vê a seleção, outro não", (len(como(caio, A, "select * from public.selecoes")), len(como(ana, A, "select * from public.selecoes"))), (1, 0))
+confere("cliente comum não marca como atendida", como(mari, A, "update public.selecoes set atendida = true"), 0)
+gs = como(caio, A, "select public.galerias_do_evento(%s)", festa)[0][0]
+confere("painel mostra fotos e números escolhidos", (gs[0]["fotos"], gs[0]["selecoes"][0]["numeros"]), (3, [1]))
+barra("painel de outro fotógrafo", ana, A, "select public.galerias_do_evento(%s)", festa)
+toda = como(caio, A, CRIA, festa, "Turma", "turma2026", None)[0][0]
+fotos(caio, festa, 1)
+t2 = como(None, "anon", ABRE, toda, "turma2026")[0][0]["acesso"]
+confere("galeria inteira inclui foto enviada depois", len(como(None, "anon", VER, t2)[0][0]["fotos"]), 5)
+confere("um acesso não abre a outra galeria", len(como(None, "anon", VER, t)[0][0]["fotos"]), 3)
+con.execute("update public.galeria_acessos set vence_em = now() where id = %s", (t2,))
+confere("acesso vencido não vale", (como(None, "anon", VER, t2), ve(None, t2)), ([(None,)], 0))
+barra("trocar a senha da galeria de outro", ana, A, "select public.trocar_senha_galeria(%s, 'nova2026')", g)
 for _ in range(10):
     como(None, "anon", ABRE, g, "errada")
 confere("trava depois de 10 erros", como(None, "anon", ABRE, g, "flor2026")[0][0].get("motivo"), "espere")
+como(caio, A, "select public.trocar_senha_galeria(%s, 'nova2026')", g)
+confere("senha nova fecha os acessos antigos", (ve(None, t), como(None, "anon", VER, t)), (0, [(None,)]))
+confere("senha nova destrava, a velha não serve", (como(None, "anon", ABRE, g, "flor2026")[0][0]["ok"], como(None, "anon", ABRE, g, "nova2026")[0][0]["ok"]), (False, True))
+t = como(None, "anon", ABRE, g, "nova2026")[0][0]["acesso"]
+como(caio, A, "update public.eventos set oculto = true where id = %s", festa)
+confere("evento oculto fecha a galeria", (ve(None, t), como(None, "anon", ABRE, g, "nova2026")[0][0]["ok"]), (0, False))
+como(caio, A, "update public.eventos set oculto = false where id = %s", festa)
+nova = como(caio, A, "select id from public.nova_foto(%s)", festa)[0][0]
+como(caio, A, ENV, arq(caio, festa, nova))
+barra("foto privada sem a prévia", caio, A, "select public.foto_pronta(%s)", nova)
+como(caio, A, GAL, f"{festa}/{nova}.jpg")
+como(caio, A, "select public.foto_pronta(%s)", nova)
+confere("foto privada fica pronta", con.execute("select pronta from public.fotos where id = %s", (nova,)).fetchone(), (True,))
+
+# --- download da compra (0003) ---
+MEU = "select public.meu_pedido(%s)"
+r = como(mari, A, MEU, um)[0][0]
+confere("compra paga mostra o caminho do original", [f["arquivo"] for f in r["fotos"]], [arq(ana, corrida, fa[0])])
+confere("compra não paga não mostra", como(mari, A, MEU, pac), [(None,)])
+confere("compra de outra pessoa não mostra", (como(joao, A, MEU, um), como(ana, A, MEU, um)), ([(None,)], [(None,)]))
+barra("visitante vê compra", None, "anon", MEU, um)
 
 # --- bloqueio ---
 como(dono, A, "select public.admin_situacao_fotografo(%s, 'bloqueado')", ana)
 confere("bloqueado sai do ar", como(None, "anon", "select id from public.eventos where id = %s", corrida), [])
+confere("compra continua aberta com o evento fora do ar", len(como(mari, A, MEU, um)[0][0]["fotos"]), 1)
 confere("quem comprou continua baixando", len(como(mari, A, LER)), 1)
 barra("bloqueado cria evento", ana, A, "insert into public.eventos (fotografo_id, titulo, tipo, categoria, data, cidade, uf, preco, preco_pacote) values (%s,'Novo','publico','Show','2026-12-13','Curitiba','PR',1000,1000)", ana)
 
+con.execute("update public.pedidos set situacao = 'devolvido' where id = %s", (um,))
+confere("compra devolvida não baixa mais", (como(mari, A, LER), como(mari, A, MEU, um)), ([], [(None,)]))
 sem = con.execute("select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity").fetchall()
 confere("todas as tabelas têm proteção ligada", sem, [])
 print(f"{ok} testes passaram, {falhas} falharam")
