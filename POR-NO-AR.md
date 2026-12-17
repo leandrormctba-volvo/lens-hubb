@@ -2,34 +2,24 @@
 
 Use sempre o seu **e-mail pessoal** nestas contas, não o da empresa. Elas guardam o seu negócio.
 
-## Agora: criar o banco de dados (cerca de 10 minutos)
+## Feito
 
-1. Abra **https://supabase.com**, clique em **Start your project** e crie a conta.
-2. Clique em **New project**:
-   - Nome: `lens-hubb`
-   - Senha do banco: clique em **Generate a password** e guarde num lugar seguro. Não mande para ninguém.
-   - Região: **South America (São Paulo)**
-3. Espere o projeto ficar pronto. No menu da esquerda, abra **SQL Editor**.
-4. Abra o arquivo [supabase/migrations/0001_base.sql](supabase/migrations/0001_base.sql), copie tudo, cole no SQL Editor e clique em **Run**. Deve aparecer *Success*. Rode uma vez só.
-5. Abra **Project Settings** e depois **API Keys**. Copie e mande para o Claude:
-   - o endereço do projeto (**Project URL**, termina em `.supabase.co`)
-   - a chave pública (**Publishable key**, ou **anon public**)
+- [x] Conta e projeto `lens-hubb-br` no Supabase, em São Paulo
+- [x] Banco de dados e regras de segurança instalados
+- [x] Regras conferidas no Supabase real: 19 de 19 (`supabase/testes/testar_no_supabase.sql`)
+- [x] Endereço e chave pública em `assets/js/config.js`
 
-| Pode mandar | Nunca mande nem cole no site |
-|---|---|
-| Project URL | Senha do banco |
-| Publishable key / anon public | **Secret key** / **service_role** |
-
-A chave pública foi feita para ficar visível no site. Quem protege os dados são as regras do passo 4.
+A senha do banco e a chave **Secret / service_role** ficam só com você. Não mande para ninguém nem cole no site.
 
 ## Depois
 
 | Etapa | Quem faz |
 |---|---|
-| Ligar logins, eventos, fotos e painéis ao banco | Claude |
+| **Próxima:** ligar logins, eventos, fotos e painéis ao banco | Claude |
 | Gerar a marca d'água e liberar o original só depois do pagamento | Claude |
 | Criar a conta no Mercado Pago (CNPJ ou MEI, de preferência) e a aplicação com divisão de pagamentos | Você |
 | Ligar Pix e cartão e testar com dinheiro de teste | Claude e você |
+| Contratar o envio de e-mails (confirmação de conta e nova senha). O e-mail que vem no Supabase é só para testes | Você, com a ajuda do Claude |
 | Registrar o domínio em https://registro.br | Você |
 | Criar conta na hospedagem definitiva (sugestão: Cloudflare Pages) | Você |
 | Termos de uso, política de privacidade e contrato com fotógrafos | Advogado |
