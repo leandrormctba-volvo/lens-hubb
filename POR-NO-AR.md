@@ -9,7 +9,8 @@ Use sempre o seu **e-mail pessoal** nestas contas, não o da empresa. Elas guard
 - [x] Regras conferidas no Supabase real: 19 de 19 (`supabase/testes/testar_no_supabase.sql`)
 - [x] Endereço e chave pública em `assets/js/config.js`
 - [x] Site real, em teste: https://leandrormctba-volvo.github.io/lens-hubb/real/ (contas, página do fotógrafo, aprovação, eventos, envio de fotos com marca d'água, busca e carrinho)
-- [ ] **Agora:** criar a primeira conta no site real e transformá-la em administrador
+- [x] Primeira conta criada no site real e transformada em administrador; primeiro fotógrafo aprovado e primeira foto enviada
+- [ ] **Agora:** marcar o número na foto do evento de teste e conferir a busca como visitante
 
 A senha do banco e a chave **Secret / service_role** ficam só com você. Não mande para ninguém nem cole no site.
 
