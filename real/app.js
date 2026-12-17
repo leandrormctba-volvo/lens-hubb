@@ -330,7 +330,18 @@
       ${f && f.situacao === 'pendente' ? '<div class="notice"><b>Sua página está em análise.</b> Você já pode criar eventos e enviar fotos. Eles aparecem para o público quando a Lens Hubb aprovar o cadastro.</div>' : f && f.situacao === 'bloqueado' ? '<div class="notice bad"><b>Sua página está bloqueada.</b> Seus eventos não aparecem no site. Fale com a equipe da Lens Hubb.</div>' : ''}${html}</div></div>`;
     $('.sair').onclick = sair; const s = $('.admin-side'), c = $('[aria-current]', s); if (c && s.scrollWidth > s.clientWidth) s.scrollLeft = c.offsetLeft - (s.clientWidth - c.offsetWidth) / 2;
   }
-  const guarda = (papel) => { if (me && me.papel === papel) return true; location.replace(me ? (papel === 'fotografo' && me.papel === 'cliente' ? '#/vender' : homeFor()) : '#/entrar?volta=' + (papel === 'admin' ? 'admin' : 'painel')); return false; };
+  /* Conta certa, tela errada: explica e oferece a troca, em vez de mandar a pessoa para outro painel sem avisar. */
+  function contaErrada(papel) {
+    const foto = papel === 'fotografo', aqui = foto ? 'administração' : 'fotógrafo';
+    shell(null, foto ? 'Esta tela é do fotógrafo' : 'Esta tela é da administração', '', `<div class="panel"><p>Você está na conta de <b>${aqui}</b> (${esc(me.email)}). ${foto ? 'Editar eventos, enviar fotos e marcar números só funciona na conta do fotógrafo dono do evento.' : 'Entre com a conta de administrador para continuar.'}</p>
+      <p style="display:flex;gap:.6rem;margin-top:1rem;flex-wrap:wrap"><button class="btn troca">Trocar de conta</button><a class="btn outline" href="${homeFor()}">Voltar ao meu painel</a></p></div>`);
+    agir($('.troca'), async () => { await sb.auth.signOut({ scope: 'local' }); me = null; renderAuth(); location.hash = '#/entrar?volta=' + (foto ? 'painel' : 'admin'); });
+  }
+  const guarda = (papel) => {
+    if (me && me.papel === papel) return true;
+    if (me && me.papel !== 'cliente') { contaErrada(papel); return false; }
+    location.replace(me ? (papel === 'fotografo' ? '#/vender' : homeFor()) : '#/entrar?volta=' + (papel === 'admin' ? 'admin' : 'painel')); return false;
+  };
   const stats = (l) => `<div class="stats">${l.map(([a, b]) => `<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>`;
   const situacao = (e, f) => e.removido ? status('bloqueado', 'Removido pela Lens Hubb') : e.oculto ? status('', 'Oculto') : !e.capa ? status('pendente', 'Sem fotos') : f && f.situacao !== 'ativo' ? status('pendente', 'Aguardando aprovação') : status('publicado', 'Publicado');
   const agir = (b, fn) => { b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { toast(msgErro(e)); } b.disabled = false; }; };
@@ -458,7 +469,7 @@
   };
   views['admin/eventos'] = async () => {
     if (!guarda('admin')) return; const vivo = atual(), [evs, fs] = await Promise.all([ok(sb.from('eventos').select(COLS_EV).order('data', { ascending: false }).limit(500)), ok(sb.rpc('admin_fotografos'))]); if (!vivo()) return; const por = Object.fromEntries(fs.map((f) => [f.id, f]));
-    shell('eventos', 'Eventos', 'Todos os eventos dos fotógrafos. Remova do ar o que descumprir as regras.', `<div class="panel">${evs.length ? table(['Evento', 'Fotógrafo', 'Data', 'Situação', 'Ações'], evs.map((e) => [`<b>${esc(e.titulo)}</b><br><span class="hint">${local(e)}</span>`, esc((por[e.fotografo_id] || {}).marca), dia(e.data), situacao(e, por[e.fotografo_id]), `<span class="actions-cell"><a class="btn small outline" href="#/evento/${e.id}">Ver</a><button class="btn small outline" data-r="${e.id}|${e.removido ? '' : '1'}">${e.removido ? 'Devolver ao ar' : 'Remover do ar'}</button></span>`])) : empty('Nenhum evento ainda', 'Os eventos dos fotógrafos aparecem aqui.')}</div>`);
+    shell('eventos', 'Eventos', 'Todos os eventos dos fotógrafos. Remova do ar o que descumprir as regras. Nome, fotos e marcações são editados pelo próprio fotógrafo, na conta dele.', `<div class="panel">${evs.length ? table(['Evento', 'Fotógrafo', 'Data', 'Situação', 'Ações'], evs.map((e) => [`<b>${esc(e.titulo)}</b><br><span class="hint">${local(e)}</span>`, esc((por[e.fotografo_id] || {}).marca), dia(e.data), situacao(e, por[e.fotografo_id]), `<span class="actions-cell"><a class="btn small outline" href="#/evento/${e.id}">Ver</a><button class="btn small outline" data-r="${e.id}|${e.removido ? '' : '1'}">${e.removido ? 'Devolver ao ar' : 'Remover do ar'}</button></span>`])) : empty('Nenhum evento ainda', 'Os eventos dos fotógrafos aparecem aqui.')}</div>`);
     $$('[data-r]').forEach((b) => agir(b, async () => { const [id, r] = b.dataset.r.split('|'); await ok(sb.rpc('admin_remover_evento', { p_evento: id, p_removido: !!r })); await views['admin/eventos'](); toast('Evento atualizado.'); }));
   };
   views['admin/vendas'] = async () => {
