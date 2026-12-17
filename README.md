@@ -2,7 +2,7 @@
 
 Plataforma de venda de fotos de eventos. Cada fotógrafo cria a própria página, hospeda os eventos e vende as fotos. A Lens Hubb fica com uma comissão por venda.
 
-**Para conferir:** abra o arquivo `index.html` desta pasta com dois cliques (precisa de internet para carregar as fotos de exemplo). O site ainda não tem endereço público.
+**Site para conferência:** https://leandrormctba-volvo.github.io/lens-hubb/
 
 > Esta versão é uma **demonstração**. Eventos, contas, vendas e pagamentos são fictícios e ficam salvos só no navegador de quem usa. Não use senhas reais.
 
