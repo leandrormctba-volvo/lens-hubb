@@ -20,7 +20,7 @@
   function fmtEventDate(iso) { const d = new Date(iso + 'T12:00:00'); return `${String(d.getDate()).padStart(2, '0')} ${MON[d.getMonth()]} ${d.getFullYear()} (${WEEK[d.getDay()]})`; }
   const fmtDateTime = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const fmtDay = (iso) => new Date(iso).toLocaleDateString('pt-BR');
-  const siteBase = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'https://leandrormctba-volvo.github.io/lens-hubb/' : location.href.split('#')[0].split('?')[0];
+  const siteBase = () => location.href.split('#')[0].split('?')[0];
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem('lenshubb_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
