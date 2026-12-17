@@ -6,11 +6,12 @@ Use sempre o seu **e-mail pessoal** nestas contas, não o da empresa. Elas guard
 
 - [x] Conta e projeto `lens-hubb-br` no Supabase, em São Paulo
 - [x] Banco de dados e regras de segurança instalados
-- [x] Regras conferidas no Supabase real: 19 de 19 (`supabase/testes/testar_no_supabase.sql`)
+- [x] Regras conferidas no Supabase real: 26 de 26 (`supabase/testes/testar_no_supabase.sql`)
 - [x] Endereço e chave pública em `assets/js/config.js`
 - [x] Site real, em teste: https://leandrormctba-volvo.github.io/lens-hubb/real/ (contas, página do fotógrafo, aprovação, eventos, envio de fotos com marca d'água, busca e carrinho)
 - [x] Primeira conta criada no site real e transformada em administrador; primeiro fotógrafo aprovado e primeira foto enviada
 - [x] Marcação salva no site real e busca pelo número conferida como visitante
+- [x] Galerias privadas com senha, seleção de fotos e tela para baixar o original da compra (a tela aparece quando existir compra paga)
 - [ ] **Agora:** abrir a conta no Mercado Pago para ligar o pagamento
 
 A senha do banco e a chave **Secret / service_role** ficam só com você. Não mande para ninguém nem cole no site.
@@ -19,7 +20,7 @@ A senha do banco e a chave **Secret / service_role** ficam só com você. Não m
 
 | Etapa | Quem faz |
 |---|---|
-| Galerias privadas com senha e botão de baixar o original depois da compra | Claude |
+| Testar uma galeria privada com fotos de verdade, num celular | Você |
 | Criar a conta no Mercado Pago (CNPJ ou MEI, de preferência) e a aplicação com divisão de pagamentos | Você |
 | Ligar Pix e cartão e testar com dinheiro de teste | Claude e você |
 | Contratar o envio de e-mails (confirmação de conta e nova senha). O e-mail que vem no Supabase é só para testes | Você, com a ajuda do Claude |
@@ -37,7 +38,7 @@ A senha do banco e a chave **Secret / service_role** ficam só com você. Não m
 
 ## O que as regras do banco garantem
 
-Foram testadas com `supabase/testes/testar_regras.py` num banco temporário (93 testes), incluindo tentativas de fraude:
+Foram testadas com `supabase/testes/testar_regras.py` num banco temporário (128 testes), incluindo tentativas de fraude:
 
 - Cada fotógrafo só vê e muda o que é dele, e só aparece no site depois de aprovado.
 - O preço é calculado no servidor. O cliente não consegue mudar o valor nem marcar um pedido como pago.

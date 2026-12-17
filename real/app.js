@@ -109,22 +109,23 @@
     if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
     modal(`<h2>Link de “${esc(titulo)}”</h2><p class="muted">Copie e mande no grupo do evento, no Instagram ou no WhatsApp.</p><input class="input" readonly value="${esc(url)}">`);
   }
-  function lightbox(fotos, start, ev, depois) {
+  function lightbox(fotos, start, ev, depois, modo) {
+    const m = modo || { src: (f) => previa(ev.id, f.id), texto: (f) => inCart(f.id) ? 'Tirar do carrinho' : `Adicionar ao carrinho (${brl(ev.preco)})`, age: (f) => toggle(ev, f) };
     let i = start; const lb = document.createElement('div'); lb.className = 'lightbox'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-modal', 'true');
     lb.innerHTML = `<div class="lightbox-inner protected"><img alt="" style="max-width:min(960px,calc(100vw - 2.4rem));max-height:calc(100vh - 8rem);border-radius:6px"><button class="lb-nav lb-prev" aria-label="Foto anterior">‹</button><button class="lb-nav lb-next" aria-label="Próxima foto">›</button></div>
       <div class="lightbox-bar"><span class="num"></span><span style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn small act"></button><button class="btn small outline fechar">Fechar</button></span></div>`;
     document.body.appendChild(lb);
-    const show = () => { const f = fotos[i]; $('img', lb).src = previa(ev.id, f.id); $('.num', lb).textContent = `Foto ${f.numero}`; $('.act', lb).textContent = inCart(f.id) ? 'Tirar do carrinho' : `Adicionar ao carrinho (${brl(ev.preco)})`; };
+    const show = () => { const f = fotos[i]; $('img', lb).src = m.src(f); $('.num', lb).textContent = `Foto ${f.numero}`; $('.act', lb).textContent = m.texto(f); };
     const go = (d) => { i = (i + d + fotos.length) % fotos.length; show(); }, close = () => { lb.remove(); document.removeEventListener('keydown', k); depois(); };
     const k = (e) => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
     $('.lb-prev', lb).onclick = () => go(-1); $('.lb-next', lb).onclick = () => go(1); $('.fechar', lb).onclick = close; lb.onclick = (e) => { if (e.target === lb) close(); };
-    $('.act', lb).onclick = () => { toggle(ev, fotos[i]); show(); }; document.addEventListener('keydown', k); show(); $('.fechar', lb).focus();
+    $('.act', lb).onclick = () => { m.age(fotos[i]); show(); }; document.addEventListener('keydown', k); show(); $('.fechar', lb).focus();
   }
   function toggle(ev, f) {
     const c = getCart();
     setCart(inCart(f.id) ? c.filter((x) => x.foto !== f.id) : c.concat({ foto: f.id, numero: f.numero, ev: ev.id, titulo: ev.titulo, preco: ev.preco, pacote: ev.preco_pacote, dono: ev.fotografo_id, marca: ev.marca }));
   }
-  document.addEventListener('contextmenu', (e) => { if (e.target.closest('.protected')) { e.preventDefault(); toast('As prévias são protegidas. Compre para receber a foto original.'); } });
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest('.protected')) { e.preventDefault(); toast('As prévias são protegidas.'); } });
   document.addEventListener('dragstart', (e) => { if (e.target.closest('.protected')) e.preventDefault(); });
 
   /* ================= Telas do site ================= */
@@ -132,7 +133,7 @@
   let vez = 0;                                   // evita que uma tela lenta escreva por cima da seguinte
   const atual = () => { const v = vez; return () => v === vez; };
   const marcas = async (evs) => { const ids = [...new Set(evs.map((e) => e.fotografo_id))]; return ids.length ? Object.fromEntries((await ok(sb.from('fotografos').select('id,marca,endereco,situacao').in('id', ids))).map((f) => [f.id, f])) : {}; };
-  const emVenda = () => sb.from('eventos').select(COLS_EV).eq('oculto', false).eq('removido', false).order('data', { ascending: false }).limit(300);
+  const emVenda = () => sb.from('eventos').select(COLS_EV).eq('tipo', 'publico').eq('oculto', false).eq('removido', false).order('data', { ascending: false }).limit(300);
 
   views[''] = async () => {
     const vivo = atual(), todos = await ok(emVenda()), m = await marcas(todos); if (!vivo()) return;
@@ -156,6 +157,7 @@
   views.evento = async ([id]) => {
     const vivo = atual(); if (!/^[0-9a-f-]{36}$/.test(id || '')) return views.nada();
     const ev = (await ok(sb.from('eventos').select(COLS_EV).eq('id', id)))[0]; if (!vivo()) return; if (!ev) return views.nada();
+    if (ev.tipo === 'privado') { if (me && ev.fotografo_id === me.id) location.replace(`#/painel/galerias?id=${ev.id}`); else views.nada(); return; }
     const dono = (await marcas([ev]))[ev.fotografo_id]; ev.marca = dono ? dono.marca : ''; if (!vivo()) return;
     const esporte = ESPORTE.includes(ev.categoria), POR = 48; let fotos = [], filtro = null, acabou = false;
     const noAr = !ev.oculto && !ev.removido && !!dono && dono.situacao === 'ativo';
@@ -219,6 +221,55 @@
       <section class="rules"><h2>Regras para vender</h2><ul style="margin-top:1rem"><li>Só envie fotos feitas por você ou que você tenha autorização para vender.</li><li>Combine com a organização do evento a permissão para fotografar e vender.</li><li>Fotos de crianças pedem autorização dos responsáveis.</li><li>Se alguém pedir para tirar uma foto do ar, retire. A Lens Hubb também pode remover eventos que descumpram as regras.</li></ul><div class="cta-row">${cta}</div></section></div>`;
     const calc = () => { const g = Math.max(0, cents($('#c1').value) || 0) * Math.max(0, Math.floor(+$('#c2').value || 0)), t = Math.round(g * pct / 100); $('.calc-lines').innerHTML = `<div><span>Total vendido</span><span>${brl(g)}</span></div><div><span>Comissão da Lens Hubb</span><span>− ${brl(t)}</span></div><div class="tot"><span>Sua parte</span><output>${brl(g - t)}</output></div>`; };
     $('#c1').oninput = calc; $('#c2').oninput = calc; calc();
+  };
+
+  /* ================= Galeria privada ================= */
+  /* A senha vira um acesso de 12 horas, guardado só nesta aba. Ele vai no cabeçalho x-galeria, e o banco confere foto por foto. */
+  const clienteGaleria = (acesso) => supabase.createClient(LENSHUBB_CONFIG.url, LENSHUBB_CONFIG.chavePublica, { global: { headers: { 'x-galeria': acesso } }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'lenshubb-galeria' } });
+  async function assina(cli, ev, fotos) {
+    const r = fotos.length ? await ok(cli.storage.from('galerias').createSignedUrls(fotos.map((f) => `${ev}/${f.id}.jpg`), 14400)) : [];
+    r.forEach((x, i) => { fotos[i].url = x.signedUrl || ''; });
+  }
+  views.galeria = async ([id]) => {
+    const vivo = atual(); if (!/^[0-9a-f-]{36}$/.test(id || '')) return views.nada();
+    const chave = 'lenshubb-galeria-' + id, acesso = sessionStorage.getItem(chave), g = acesso ? await ok(sb.rpc('ver_galeria', { p_acesso: acesso })) : null; if (!vivo()) return;
+    if (!g) {
+      sessionStorage.removeItem(chave);
+      authPage(`<form class="auth-form" novalidate><h1>Galeria privada</h1><p class="sub">Digite a senha que o fotógrafo passou para você.</p>${pwField('gs', 'Senha da galeria', 'off')}<p class="form-error" aria-live="assertive"></p><button class="btn block" type="submit">Ver as fotos</button></form>`);
+      onSubmit($('form', main), async () => {
+        const senha = $('#gs').value.trim(); if (!senha) return 'Digite a senha da galeria.';
+        const r = await ok(sb.rpc('abrir_galeria', { p_galeria: id, p_senha: senha })); if (!vivo()) return;
+        if (!r.ok) return r.motivo === 'espere' ? 'Muitas tentativas. Espere 15 minutos e tente de novo.' : 'Senha incorreta, ou a galeria saiu do ar. Confira com o fotógrafo.';
+        sessionStorage.setItem(chave, r.acesso); await views.galeria([id]);
+      });
+      return;
+    }
+    const cli = clienteGaleria(acesso), POR = 48, marca = chave + '-escolha', escolha = new Set(JSON.parse(sessionStorage.getItem(marca) || '[]').filter((x) => g.fotos.some((f) => f.id === x))); let vistas = [];
+    main.innerHTML = `<div class="wrap"><div class="page-title"><h1>${esc(g.titulo)}</h1><p>Galeria de ${esc(g.cliente)}, ${dia(g.data)}. Fotos de ${esc(g.marca)}.</p></div>
+      <p>Escolha as fotos de que você gostou e envie a lista para o fotógrafo.</p><div class="grid protected" style="margin-top:1rem"></div><p style="text-align:center;padding:1rem 0"><button class="btn outline mais" hidden>Carregar mais fotos</button></p>
+      ${g.fotos.length ? '<form class="box escolha" novalidate style="margin-bottom:3rem"><h2 class="qe" aria-live="polite"></h2><div class="field"><label for="er">Recado para o fotógrafo (opcional)</label><textarea id="er" class="input" maxlength="500"></textarea></div><p class="form-error" aria-live="assertive"></p><div><button class="btn" type="submit">Enviar seleção</button></div></form>' : ''}</div>`;
+    document.title = `${g.titulo} | Lens Hubb`;
+    const conta = () => { sessionStorage.setItem(marca, JSON.stringify([...escolha])); $('.qe').textContent = escolha.size ? `${escolha.size} ${escolha.size === 1 ? 'foto escolhida' : 'fotos escolhidas'}` : 'Nenhuma foto escolhida ainda'; };
+    const troca = (f) => { if (!escolha.delete(f.id)) escolha.add(f.id); conta(); };
+    const pinta = () => {
+      $('.grid').innerHTML = vistas.map((f, i) => `<figure class="tile ${escolha.has(f.id) ? 'selected' : ''}"><div class="frame" data-o="${i}" role="button" tabindex="0" aria-label="Ampliar foto ${f.numero}"><img src="${esc(f.url)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover"></div>
+        <figcaption class="meta"><span class="num">Foto ${f.numero}</span><button class="btn small ${escolha.has(f.id) ? '' : 'outline'}" data-c="${i}" aria-pressed="${escolha.has(f.id)}">${escolha.has(f.id) ? '✓ Escolhida' : 'Escolher'}</button></figcaption></figure>`).join('') || `<div style="grid-column:1/-1">${empty('As fotos ainda não chegaram', 'O fotógrafo está preparando a galeria. Volte em breve.')}</div>`;
+      $('.mais').hidden = vistas.length >= g.fotos.length;
+      $$('[data-c]').forEach((b) => b.onclick = () => { const i = +b.dataset.c; troca(vistas[i]); pinta(); $(`[data-c="${i}"]`).focus(); });
+      $$('[data-o]').forEach((d) => { const abre = () => lightbox(vistas, +d.dataset.o, null, pinta, { src: (f) => f.url, texto: (f) => escolha.has(f.id) ? 'Tirar da seleção' : 'Escolher esta foto', age: troca }); d.onclick = abre; d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abre(); } }; });
+    };
+    const carrega = async () => { const novas = g.fotos.slice(vistas.length, vistas.length + POR); await assina(cli, g.evento, novas); if (!vivo()) return; vistas = vistas.concat(novas); pinta(); };
+    $('.mais').onclick = (e) => { e.target.disabled = true; carrega().catch((x) => toast(msgErro(x))).finally(() => { e.target.disabled = false; }); };
+    if (g.fotos.length) {
+      conta();
+      onSubmit($('.escolha'), async () => {
+        if (!escolha.size) return 'Escolha pelo menos uma foto.';
+        await ok(sb.rpc('enviar_selecao', { p_acesso: acesso, p_fotos: [...escolha], p_recado: $('#er').value })); if (!vivo()) return;
+        $('.escolha').innerHTML = `<h2>Seleção enviada</h2><p>${esc(g.marca)} recebeu sua lista com ${escolha.size} ${escolha.size === 1 ? 'foto' : 'fotos'}. Para combinar a entrega, fale direto com o fotógrafo.</p><div><button class="btn outline" type="button">Mudar a seleção</button></div>`;
+        $('.escolha button').onclick = () => views.galeria([id]).catch((e) => toast(msgErro(e)));
+      });
+    }
+    await carrega();
   };
 
   /* O carrinho fica no navegador; preço e disponibilidade são sempre conferidos no banco. */
@@ -290,15 +341,30 @@
   };
   async function sair() { await sb.auth.signOut({ scope: 'local' }); me = null; renderAuth(); location.hash = '#/'; toast('Você saiu da conta.'); }
 
+  /* O banco só entrega o link do original a quem pagou. O link vale 2 minutos. */
+  async function baixa(f) {
+    const r = await ok(sb.storage.from('originais').createSignedUrl(f.arquivo, 120, { download: `${slug(f.titulo) || 'lens-hubb'}-foto-${f.numero}.jpg` }));
+    const l = document.createElement('a'); l.href = r.signedUrl; l.download = ''; l.rel = 'noopener'; document.body.appendChild(l); l.click(); l.remove();
+  }
   views.conta = async (a, q) => {
     if (!me) { location.replace('#/entrar?volta=conta'); return; }
-    const aba = q.get('aba') || 'pedidos', vivo = atual(), menu = [['pedidos', 'Meus pedidos'], ['dados', 'Meus dados'], ['senha', 'Alterar senha']]; let html;
-    if (aba === 'pedidos') { const ps = await ok(sb.from('pedidos').select('id,total,situacao,criado_em').eq('comprador_id', me.id).order('criado_em', { ascending: false })); if (!vivo()) return;
-      html = `<h1>Meus pedidos</h1>${ps.map((p) => `<div class="order-row"><div><p class="t">Compra ${p.id}</p><p class="s">${quando(p.criado_em)}, ${brl(p.total)}</p></div>${status(p.situacao === 'pago' ? 'ativo' : 'pendente', { pago: 'Paga', pendente: 'Aguardando pagamento', devolvido: 'Devolvida' }[p.situacao])}</div>`).join('') || empty('Você ainda não tem pedidos', 'Encontre seu evento e escolha suas fotos.', '<a class="btn" href="#/">Encontrar fotos</a>')}`;
+    const aba = q.get('aba') || 'pedidos', vivo = atual(), ped = /^\d+$/.test(q.get('compra') || '') ? +q.get('compra') : 0, menu = [['pedidos', 'Meus pedidos'], ['dados', 'Meus dados'], ['senha', 'Alterar senha']]; let html, depois;
+    if (aba === 'pedidos' && ped) {
+      const c = await ok(sb.rpc('meu_pedido', { p_pedido: ped })); if (!vivo()) return; if (!c) return views.nada();
+      html = `<p class="crumbs"><a href="#/conta">Meus pedidos</a> / Compra ${c.id}</p><h1>Compra ${c.id}</h1><p class="muted" style="margin:.4rem 0 1rem">${quando(c.pago_em)}, ${brl(c.total)}. Fotos de ${esc(c.marca)}.</p>
+        ${c.fotos.length > 1 ? `<p style="margin-bottom:1rem"><button class="btn tudo">Baixar as ${c.fotos.length} fotos</button> <span class="hint">Se o navegador perguntar, permita vários downloads.</span></p>` : ''}
+        <div class="grid">${c.fotos.map((f, i) => `<figure class="tile"><div class="frame" style="cursor:default"><img src="${previa(f.evento, f.id)}" alt="Foto ${f.numero}" loading="lazy" style="width:100%;height:100%;object-fit:cover"></div><figcaption class="meta"><span class="num">Foto ${f.numero}<br><small style="margin:0">${esc(f.titulo)}</small></span><button class="btn small" data-b="${i}">Baixar</button></figcaption></figure>`).join('')}</div>
+        <p class="hint" style="margin-top:1rem">O arquivo baixado é o original, sem marca d'água. A compra fica guardada aqui para baixar de novo quando precisar.</p>`;
+      depois = () => {
+        $$('[data-b]').forEach((b) => agir(b, () => baixa(c.fotos[+b.dataset.b])));
+        if ($('.tudo')) agir($('.tudo'), async () => { for (const f of c.fotos) { if (!vivo()) return; await baixa(f); await new Promise((r) => setTimeout(r, 900)); } toast('Downloads iniciados.'); });
+      };
+    } else if (aba === 'pedidos') { const ps = await ok(sb.from('pedidos').select('id,total,situacao,criado_em').eq('comprador_id', me.id).order('criado_em', { ascending: false })); if (!vivo()) return;
+      html = `<h1>Meus pedidos</h1>${ps.map((p) => `<div class="order-row"><div><p class="t">Compra ${p.id}</p><p class="s">${quando(p.criado_em)}, ${brl(p.total)}</p></div><span style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">${status(p.situacao === 'pago' ? 'ativo' : 'pendente', { pago: 'Paga', pendente: 'Aguardando pagamento', devolvido: 'Devolvida' }[p.situacao])}${p.situacao === 'pago' ? `<a class="btn small" href="#/conta?compra=${p.id}">Ver e baixar</a>` : ''}</span></div>`).join('') || empty('Você ainda não tem pedidos', 'Encontre seu evento e escolha suas fotos.', '<a class="btn" href="#/">Encontrar fotos</a>')}`;
     } else if (aba === 'dados') html = `<h1>Meus dados</h1><form class="box" novalidate>${field('dn', 'Nome completo', `value="${esc(me.nome)}"`)}${field('de', 'E-mail', `value="${esc(me.email)}" disabled`)}${field('dp', 'Celular (WhatsApp)', `value="${esc(me.telefone)}" inputmode="tel"`)}<p class="form-error" aria-live="assertive"></p><div><button class="btn" type="submit">Salvar alterações</button></div></form>`;
     else html = `<h1>Alterar senha</h1><form class="box" novalidate>${pwField('sn', 'Nova senha', 'new-password')}<p class="hint">Mínimo de 8 caracteres, com letras e números.</p><p class="form-error" aria-live="assertive"></p><div><button class="btn" type="submit">Alterar senha</button></div></form>`;
     main.innerHTML = `<div class="wrap"><section class="account"><nav class="side-menu" aria-label="Minha conta">${menu.map(([k, l]) => `<a href="#/conta?aba=${k}" ${k === aba ? 'aria-current="page"' : ''}>${l}</a>`).join('')}${me.papel === 'cliente' ? '<a href="#/vender">Vender minhas fotos</a>' : `<a href="${homeFor()}">Meu painel</a>`}<button class="sair">Sair</button></nav><div>${html}</div></section></div>`;
-    bindPw(); $('.sair').onclick = sair;
+    bindPw(); $('.sair').onclick = sair; if (depois) depois();
     if (aba === 'senha') trocaSenha($('form', main), '#sn');
     if (aba === 'dados') { $('#dp').oninput = (e) => { e.target.value = mask(e.target.value); }; onSubmit($('form', main), async () => { const nome = $('#dn').value.trim(); if (nome.length < 3) return 'Digite seu nome.'; await ok(sb.from('perfis').update({ nome, telefone: $('#dp').value }).eq('id', me.id)); await refreshMe(); toast('Dados salvos.'); }); }
   };
@@ -343,7 +409,7 @@
     location.replace(me ? (papel === 'fotografo' ? '#/vender' : homeFor()) : '#/entrar?volta=' + (papel === 'admin' ? 'admin' : 'painel')); return false;
   };
   const stats = (l) => `<div class="stats">${l.map(([a, b]) => `<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>`;
-  const situacao = (e, f) => e.removido ? status('bloqueado', 'Removido pela Lens Hubb') : e.oculto ? status('', 'Oculto') : !e.capa ? status('pendente', 'Sem fotos') : f && f.situacao !== 'ativo' ? status('pendente', 'Aguardando aprovação') : status('publicado', 'Publicado');
+  const situacao = (e, f) => e.removido ? status('bloqueado', 'Removido pela Lens Hubb') : e.oculto ? status('', 'Oculto') : !e.capa ? status('pendente', 'Sem fotos') : f && f.situacao !== 'ativo' ? status('pendente', 'Aguardando aprovação') : e.tipo === 'privado' ? status('publicado', 'Privado, com senha') : status('publicado', 'Publicado');
   const agir = (b, fn) => { b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { toast(msgErro(e)); } b.disabled = false; }; };
   const PAGOS = () => sb.from('pedidos').select('id,comprador_nome,comprador_email,fotografo_id,total,comissao,situacao,pago_em,criado_em').eq('situacao', 'pago').order('pago_em', { ascending: false }).limit(500);
   const soma = (l, k) => l.reduce((s, x) => s + x[k], 0);
@@ -357,37 +423,38 @@
   views['painel/eventos'] = async () => {
     if (!guarda('fotografo')) return; const vivo = atual(), evs = await ok(sb.from('eventos').select(COLS_EV).eq('fotografo_id', me.id).order('data', { ascending: false })); if (!vivo()) return;
     shell('eventos', 'Meus eventos', 'Crie eventos, envie as fotos e divulgue o link.', `<div class="panel"><div class="panel-head"><h2>${evs.length} ${evs.length === 1 ? 'evento' : 'eventos'}</h2><a class="btn" href="#/painel/novo">Criar evento</a></div>
-      ${evs.length ? table(['Evento', 'Data', 'Preço', 'Situação', 'Ações'], evs.map((e) => [`<b>${esc(e.titulo)}</b><br><span class="hint">${local(e)}</span>`, dia(e.data), brl(e.preco), situacao(e, me.fotografo),
-        `<span class="actions-cell"><a class="btn small" href="#/painel/fotos?id=${e.id}">Fotos</a><a class="btn small outline" href="#/painel/editar?id=${e.id}">Editar</a><button class="btn small outline" data-l="${e.id}">Copiar link</button><button class="btn small outline" data-h="${e.id}">${e.oculto ? 'Publicar' : 'Ocultar'}</button><button class="btn small outline" data-d="${e.id}">Excluir</button></span>`])) : empty('Nenhum evento ainda', 'Crie o primeiro e envie as fotos.')}</div>`);
+      ${evs.length ? table(['Evento', 'Data', 'Preço', 'Situação', 'Ações'], evs.map((e) => [`<b>${esc(e.titulo)}</b><br><span class="hint">${local(e)}</span>`, dia(e.data), e.tipo === 'privado' ? '<span class="hint">Galeria</span>' : brl(e.preco), situacao(e, me.fotografo),
+        `<span class="actions-cell"><a class="btn small" href="#/painel/fotos?id=${e.id}">Fotos</a><a class="btn small outline" href="#/painel/editar?id=${e.id}">Editar</a>${e.tipo === 'privado' ? `<a class="btn small outline" href="#/painel/galerias?id=${e.id}">Acessos e seleções</a>` : `<button class="btn small outline" data-l="${e.id}">Copiar link</button>`}<button class="btn small outline" data-h="${e.id}">${e.oculto ? 'Publicar' : 'Ocultar'}</button><button class="btn small outline" data-d="${e.id}">Excluir</button></span>`])) : empty('Nenhum evento ainda', 'Crie o primeiro e envie as fotos.')}</div>`);
     const por = (id) => evs.find((e) => e.id === id);
     $$('[data-l]').forEach((b) => b.onclick = () => share(`${siteBase()}#/evento/${b.dataset.l}`, por(b.dataset.l).titulo));
     $$('[data-h]').forEach((b) => agir(b, async () => { await ok(sb.from('eventos').update({ oculto: !por(b.dataset.h).oculto }).eq('id', b.dataset.h)); await views['painel/eventos'](); }));
     $$('[data-d]').forEach((b) => agir(b, async () => {
       const id = b.dataset.d; if (await ok(sb.rpc('evento_tem_venda', { p_evento: id }))) { toast('Este evento já tem vendas. Oculte em vez de excluir, para os clientes não perderem as fotos.'); return; }
       if (!confirm(`Excluir “${por(id).titulo}” e todas as fotos? Isso não pode ser desfeito.`)) return;
-      for (;;) { const fs = await ok(sb.from('fotos').select('id').eq('evento_id', id).limit(100)); if (!fs.length) break; await apagaFotos(id, fs.map((x) => x.id)); }
+      for (;;) { const fs = await ok(sb.from('fotos').select('id').eq('evento_id', id).limit(100)); if (!fs.length) break; await apagaFotos(por(id), fs.map((x) => x.id)); }
       await ok(sb.from('eventos').delete().eq('id', id)); await views['painel/eventos'](); toast('Evento excluído.');
     }));
   };
+  const balde = (ev) => ev.tipo === 'privado' ? 'galerias' : 'previas';
   async function apagaFotos(ev, ids) {
-    await ok(sb.storage.from('previas').remove(ids.map((i) => `${ev}/${i}.jpg`))); await ok(sb.storage.from('originais').remove(ids.map((i) => `${me.id}/${ev}/${i}.jpg`)));
+    await ok(sb.storage.from(balde(ev)).remove(ids.map((i) => `${ev.id}/${i}.jpg`))); await ok(sb.storage.from('originais').remove(ids.map((i) => `${me.id}/${ev.id}/${i}.jpg`)));
     await ok(sb.from('fotos').delete().in('id', ids));
   }
   views['painel/novo'] = () => formEvento(null);
   views['painel/editar'] = async (a, q) => { if (!guarda('fotografo')) return; const vivo = atual(), e = (await ok(sb.from('eventos').select(COLS_EV).eq('id', q.get('id')).eq('fotografo_id', me.id)))[0]; if (!vivo()) return; return e ? formEvento(e) : views.nada(); };
   function formEvento(e) {
-    if (!guarda('fotografo')) return; const f = me.fotografo, v = e || { titulo: '', categoria: 'Corrida', data: '', local: '', cidade: f.cidade, uf: f.uf, preco: f.preco, preco_pacote: f.preco_pacote };
-    shell('eventos', e ? 'Editar evento' : 'Criar evento', e ? esc(e.titulo) : 'Depois de criar, você envia as fotos.', `<form class="panel" novalidate><div class="form-grid">${field('et', 'Nome do evento', `maxlength="120" placeholder="Ex.: Corrida de Natal 2026" value="${esc(v.titulo)}"`, '', 'full')}
+    if (!guarda('fotografo')) return; const f = me.fotografo, priv = () => e ? e.tipo === 'privado' : $('#tp').checked, v = e || { titulo: '', categoria: 'Corrida', data: '', local: '', cidade: f.cidade, uf: f.uf, preco: f.preco, preco_pacote: f.preco_pacote };
+    shell('eventos', e ? 'Editar evento' : 'Criar evento', e ? esc(e.titulo) : 'Depois de criar, você envia as fotos.', `<form class="panel" novalidate><div class="form-grid">${e ? '' : `<fieldset class="field full" style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:.4rem">Quem pode ver</legend><label class="check-line"><input type="radio" name="tp" checked> <span><b>Todo mundo.</b> As fotos ficam à venda no site, como em corridas, jogos e shows.</span></label><label class="check-line"><input type="radio" name="tp" id="tp"> <span><b>Só quem tem a senha.</b> Galeria privada para casamentos, formaturas e ensaios. O cliente escolhe as fotos e manda a lista para você.</span></label></fieldset>`}${field('et', 'Nome do evento', `maxlength="120" placeholder="Ex.: Corrida de Natal ou Casamento Helena e Rafael" value="${esc(v.titulo)}"`, '', 'full')}
       <div class="field"><label for="ek">Categoria</label><select id="ek" class="input">${CATEGORIAS.map((c) => `<option ${c === v.categoria ? 'selected' : ''}>${c}</option>`).join('')}</select></div>${field('ed', 'Data', `type="date" value="${v.data}"`)}${field('el', 'Local', `maxlength="120" placeholder="Ex.: Parque Barigui" value="${esc(v.local)}"`)}${field('ec', 'Cidade', `maxlength="80" value="${esc(v.cidade)}"`)}${field('eu', 'Estado', `maxlength="2" value="${esc(v.uf)}"`)}
-      ${field('ep', 'Preço por foto (R$)', `type="number" min="1" step="0.1" value="${reais(v.preco)}"`)}${field('ex', 'Valor máximo para 4 fotos ou mais (R$)', `type="number" min="1" step="0.1" value="${reais(v.preco_pacote)}"`, 'Quem leva 4 ou mais fotos deste evento paga no máximo este valor.')}</div>
-      <p class="form-error" aria-live="assertive" style="margin-top:1rem"></p><div style="display:flex;gap:.6rem;margin-top:.6rem;flex-wrap:wrap"><button class="btn" type="submit">${e ? 'Salvar alterações' : 'Criar e enviar fotos'}</button><a class="btn outline" href="#/painel/eventos">Cancelar</a></div></form>
-      <p class="hint" style="margin-top:1rem">Galerias privadas com senha, para casamentos e formaturas, chegam numa próxima etapa.</p>`);
+      ${field('ep', 'Preço por foto (R$)', `type="number" min="1" step="0.1" value="${reais(v.preco)}"`, '', 'preco')}${field('ex', 'Valor máximo para 4 fotos ou mais (R$)', `type="number" min="1" step="0.1" value="${reais(v.preco_pacote)}"`, 'Quem leva 4 ou mais fotos deste evento paga no máximo este valor.', 'preco')}</div>
+      <p class="form-error" aria-live="assertive" style="margin-top:1rem"></p><div style="display:flex;gap:.6rem;margin-top:.6rem;flex-wrap:wrap"><button class="btn" type="submit">${e ? 'Salvar alterações' : 'Criar e enviar fotos'}</button><a class="btn outline" href="#/painel/eventos">Cancelar</a></div></form>`);
+    const mostraPreco = () => $$('.preco').forEach((x) => { x.hidden = priv(); }); $$('[name=tp]').forEach((r) => { r.onchange = () => { mostraPreco(); if (priv() && $('#ek').value === 'Corrida') $('#ek').value = 'Casamento'; }; }); mostraPreco();
     onSubmit($('form', main), async () => {
       const d = { titulo: $('#et').value.trim(), categoria: $('#ek').value, data: $('#ed').value, local: $('#el').value.trim(), cidade: $('#ec').value.trim(), uf: $('#eu').value.trim().toUpperCase(), preco: cents($('#ep').value), preco_pacote: cents($('#ex').value) };
       if (d.titulo.length < 4) return 'Digite o nome do evento.'; if (!d.data) return 'Escolha a data do evento.'; if (d.cidade.length < 2 || !/^[A-Z]{2}$/.test(d.uf)) return 'Digite a cidade e a sigla do estado.';
       if (!(d.preco >= 100 && d.preco <= 100000)) return 'O preço por foto precisa ficar entre R$ 1 e R$ 1.000.'; if (!(d.preco_pacote >= d.preco && d.preco_pacote <= 1000000)) return 'O valor para 4 ou mais precisa ser igual ou maior que o de uma foto.';
       if (e) { await ok(sb.from('eventos').update(d).eq('id', e.id)); toast('Alterações salvas.'); location.hash = '#/painel/eventos'; }
-      else { const n = await ok(sb.from('eventos').insert({ ...d, tipo: 'publico', fotografo_id: me.id }).select('id')); location.hash = '#/painel/fotos?id=' + n[0].id; }
+      else { const n = await ok(sb.from('eventos').insert({ ...d, tipo: priv() ? 'privado' : 'publico', fotografo_id: me.id }).select('id')); location.hash = '#/painel/fotos?id=' + n[0].id; }
     });
   }
 
@@ -402,42 +469,75 @@
     return new Promise((res, rej) => c.toBlob((b) => b ? res(b) : rej(new Error('previa')), 'image/jpeg', .74));
   }
   const ehJpeg = async (f) => { const b = new Uint8Array(await f.slice(0, 3).arrayBuffer()); return b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF; };
-  async function enviaFoto(ev, file) {
-    if (!(await ehJpeg(file))) throw { code: 'P0001', message: 'não é JPG' }; if (file.size > 30 * 1048576) throw { code: 'P0001', message: 'passa de 30 MB' };
-    let pv; try { pv = await fazPrevia(file); } catch (e) { throw { code: 'P0001', message: 'arquivo com defeito' }; }
-    const f = (await ok(sb.rpc('nova_foto', { p_evento: ev })))[0], op = { contentType: 'image/jpeg', cacheControl: '31536000' };
-    try { await ok(sb.storage.from('originais').upload(`${me.id}/${ev}/${f.id}.jpg`, file, op)); await ok(sb.storage.from('previas').upload(`${ev}/${f.id}.jpg`, pv, op)); await ok(sb.rpc('foto_pronta', { p_foto: f.id })); }
+  /* As fotos sobem de três em três, mas cada uma pega o número na sua vez, para seguir a ordem dos arquivos. */
+  async function enviaFoto(ev, file, naVez) {
+    const op = { contentType: 'image/jpeg', cacheControl: '31536000' }, f = await naVez(async () => {
+      if (!(await ehJpeg(file))) throw { code: 'P0001', message: 'não é JPG' }; if (file.size > 30 * 1048576) throw { code: 'P0001', message: 'passa de 30 MB' };
+      return (await ok(sb.rpc('nova_foto', { p_evento: ev.id })))[0];
+    });
+    try {
+      let pv; try { pv = await fazPrevia(file); } catch (e) { throw { code: 'P0001', message: 'arquivo com defeito' }; }
+      await ok(sb.storage.from('originais').upload(`${me.id}/${ev.id}/${f.id}.jpg`, file, op)); await ok(sb.storage.from(balde(ev)).upload(`${ev.id}/${f.id}.jpg`, pv, op)); await ok(sb.rpc('foto_pronta', { p_foto: f.id })); }
     catch (e) { await apagaFotos(ev, [f.id]).catch(() => {}); throw e; }
   }
   let enviando = false; window.addEventListener('beforeunload', (e) => { if (enviando) e.preventDefault(); });
   views['painel/fotos'] = async (a, q) => {
     if (!guarda('fotografo')) return; const vivo = atual(), ev = (await ok(sb.from('eventos').select(COLS_EV).eq('id', q.get('id')).eq('fotografo_id', me.id)))[0]; if (!vivo()) return; if (!ev) return views.nada();
-    const POR = 48; let pag = 0;
+    const POR = 48, priv = ev.tipo === 'privado'; let pag = 0;
     shell('eventos', 'Fotos do evento', esc(ev.titulo), `<div class="panel"><div class="upload" role="button" tabindex="0"><b>Clique para escolher as fotos</b> ou arraste aqui<br><span class="hint">JPG de até 30 MB cada. A marca d'água entra sozinha, e o original fica guardado em área privada.</span></div><input type="file" accept="image/jpeg" multiple hidden>
         <div class="envio" aria-live="polite" style="margin-top:.8rem"></div></div>
-      <div class="panel"><div class="panel-head"><h2 class="qt">Fotos</h2><span style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn small outline" href="#/evento/${ev.id}">Ver no site</a></span></div><p class="hint" style="margin-bottom:.8rem">Embaixo de cada foto, escreva os números ou nomes de quem aparece, separados por vírgula. É assim que o participante se encontra. Salva sozinho ao sair do campo.</p>
+      <div class="panel"><div class="panel-head"><h2 class="qt">Fotos</h2><span style="display:flex;gap:.5rem;flex-wrap:wrap">${priv ? `<a class="btn small" href="#/painel/galerias?id=${ev.id}">Criar acesso com senha</a>` : `<a class="btn small outline" href="#/evento/${ev.id}">Ver no site</a>`}</span></div><p class="hint" style="margin-bottom:.8rem">${priv ? 'Estas fotos só abrem com senha. Depois de enviar, crie o acesso do seu cliente.' : 'Embaixo de cada foto, escreva os números ou nomes de quem aparece, separados por vírgula. É assim que o participante se encontra. Salva sozinho ao sair do campo.'}</p>
         <div class="upload-previews"></div><p style="display:flex;gap:.5rem;justify-content:center;margin-top:1rem"><button class="btn small outline ant">Anteriores</button><button class="btn small outline prox">Próximas</button></p></div>`);
     async function lista() {
       const fs = await ok(sb.from('fotos').select('id,numero,pronta').eq('evento_id', ev.id).order('numero').range(pag * POR, pag * POR + POR)); if (!vivo()) return;
       const tem = fs.length > POR; fs.splice(POR); if (!fs.length && pag) { pag--; return lista(); }
-      const ms = fs.length ? await ok(sb.from('marcacoes').select('foto_id,termo').in('foto_id', fs.map((f) => f.id))) : []; if (!vivo()) return;
+      if (priv) await assina(sb, ev.id, fs); const ms = fs.length && !priv ? await ok(sb.from('marcacoes').select('foto_id,termo').in('foto_id', fs.map((f) => f.id))) : []; if (!vivo()) return;
       $('.ant').hidden = !pag; $('.prox').hidden = !tem; $('.qt').textContent = fs.length ? `Fotos ${fs[0].numero} a ${fs[fs.length - 1].numero}` : 'Nenhuma foto ainda';
-      $('.upload-previews').innerHTML = fs.map((f) => `<div class="up-item">${f.pronta ? `<img src="${previa(ev.id, f.id)}" alt="Foto ${f.numero}" loading="lazy">` : '<div class="empty" style="padding:1rem">Envio incompleto</div>'}<input class="input" data-t="${f.id}" aria-label="Números ou nomes na foto ${f.numero}" placeholder="Números ou nomes" value="${esc(ms.filter((m) => m.foto_id === f.id).map((m) => m.termo).join(', '))}"><button type="button" data-x="${f.id}" aria-label="Apagar foto ${f.numero}">×</button></div>`).join('');
+      $('.upload-previews').innerHTML = fs.map((f) => `<div class="up-item">${f.pronta ? `<img src="${priv ? esc(f.url) : previa(ev.id, f.id)}" alt="Foto ${f.numero}" loading="lazy">` : '<div class="empty" style="padding:1rem">Envio incompleto</div>'}${priv ? `<span class="hint">Foto ${f.numero}</span>` : `<input class="input" data-t="${f.id}" aria-label="Números ou nomes na foto ${f.numero}" placeholder="Números ou nomes" value="${esc(ms.filter((m) => m.foto_id === f.id).map((m) => m.termo).join(', '))}">`}<button type="button" data-x="${f.id}" aria-label="Apagar foto ${f.numero}">×</button></div>`).join('');
       $$('[data-t]').forEach((i) => i.onchange = async () => { try { await ok(sb.rpc('marcar_foto', { p_foto: i.dataset.t, p_termos: i.value.split(/[,;]/).map((t) => t.trim()).filter(Boolean) })); toast('Marcação salva.'); } catch (e) { toast(msgErro(e)); } });
-      $$('[data-x]').forEach((b) => agir(b, async () => { if (await ok(sb.rpc('foto_vendida', { p_foto: b.dataset.x }))) { toast('Esta foto já foi vendida e não pode ser apagada.'); return; } if (!confirm('Apagar esta foto? Isso não pode ser desfeito.')) return; await apagaFotos(ev.id, [b.dataset.x]); await lista(); }));
+      $$('[data-x]').forEach((b) => agir(b, async () => { if (await ok(sb.rpc('foto_vendida', { p_foto: b.dataset.x }))) { toast('Esta foto já foi vendida e não pode ser apagada.'); return; } if (!confirm('Apagar esta foto? Isso não pode ser desfeito.')) return; await apagaFotos(ev, [b.dataset.x]); await lista(); }));
     }
     $('.ant').onclick = () => { pag--; lista().catch((e) => toast(msgErro(e))); }; $('.prox').onclick = () => { pag++; lista().catch((e) => toast(msgErro(e))); };
     const up = $('.upload'), inp = $('input[type=file]', main);
     async function envia(files) {
       const l = Array.from(files); if (!l.length) return; if (enviando) { toast('Espere o envio atual terminar.'); return; }
-      enviando = true; let feitas = 0; const ruins = [], fila = l.slice(), box = $('.envio');
+      enviando = true; let feitas = 0; const ruins = [], fila = l.sort((x, y) => x.name.localeCompare(y.name, 'pt-BR', { numeric: true })).slice(), box = $('.envio');
       const mostra = () => { if (box.isConnected) box.innerHTML = `<p>${enviando ? `Enviando ${Math.min(feitas + ruins.length + 1, l.length)} de ${l.length}. Não feche esta página.` : `${feitas} de ${l.length} ${feitas === 1 ? 'foto enviada' : 'fotos enviadas'}.`}</p><div class="pw-meter"><span style="width:${(feitas + ruins.length) / l.length * 100}%;background:var(--accent)"></span></div>${ruins.length ? `<p class="form-error" style="margin-top:.5rem">Não enviadas: ${ruins.map(esc).join('; ')}</p>` : ''}`; }; mostra();
-      const braco = async () => { for (let f; (f = fila.shift());) { try { await enviaFoto(ev.id, f); feitas++; } catch (e) { ruins.push(`${f.name} (${msgErro(e)})`); } mostra(); } };
+      let cadeia = Promise.resolve(); const naVez = (fn) => { const p = cadeia.then(fn); cadeia = p.catch(() => {}); return p; };
+      const braco = async () => { for (let f; (f = fila.shift());) { try { await enviaFoto(ev, f, naVez); feitas++; } catch (e) { ruins.push(`${f.name} (${msgErro(e)})`); } mostra(); } };
       await Promise.all([braco(), braco(), braco()]); enviando = false; mostra(); if (vivo()) await lista().catch((e) => toast(msgErro(e)));
     }
     up.onclick = () => inp.click(); up.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } }; inp.onchange = () => { envia(inp.files); inp.value = ''; };
     up.ondragover = (e) => { e.preventDefault(); up.classList.add('drag'); }; up.ondragleave = () => up.classList.remove('drag'); up.ondrop = (e) => { e.preventDefault(); up.classList.remove('drag'); envia(e.dataTransfer.files); };
     await lista();
+  };
+  /* "1-40, 55" vira a lista de números. Devolve null se algo não fizer sentido. */
+  function numeros(t) {
+    const r = new Set();
+    for (const p of t.split(/[,;\s]+/).filter(Boolean)) { const m = p.match(/^(\d{1,5})(?:-(\d{1,5}))?$/); if (!m) return null; const a = +m[1], b = +(m[2] || m[1]); if (!a || b < a || b - a > 3000) return null; for (let i = a; i <= b; i++) r.add(i); }
+    return r.size && r.size <= 3000 ? [...r] : null;
+  }
+  const faixas = (l) => { const r = []; l.forEach((n) => { const u = r[r.length - 1]; if (u && n === u[1] + 1) u[1] = n; else r.push([n, n]); }); return r.map(([a, b]) => a === b ? a : b === a + 1 ? `${a}, ${b}` : `${a} a ${b}`).join(', '); };
+  views['painel/galerias'] = async (a, q) => {
+    if (!guarda('fotografo')) return; const vivo = atual(), ev = (await ok(sb.from('eventos').select(COLS_EV).eq('id', q.get('id')).eq('fotografo_id', me.id)))[0]; if (!vivo()) return; if (!ev || ev.tipo !== 'privado') return views.nada();
+    const gs = await ok(sb.rpc('galerias_do_evento', { p_evento: ev.id })); if (!vivo()) return;
+    const link = (id) => `${siteBase()}#/galeria/${id}`, de = (id) => gs.find((g) => g.id === id), recarrega = () => views['painel/galerias'](a, q), noAr = !ev.oculto && !ev.removido && me.fotografo.situacao === 'ativo';
+    shell('eventos', 'Acessos e seleções', esc(ev.titulo), `${noAr ? '' : `<div class="notice"><b>As senhas ainda não abrem a galeria.</b> ${ev.oculto ? 'O evento está oculto: publique em Meus eventos.' : ev.removido ? 'O evento foi removido pela Lens Hubb.' : 'Elas passam a valer quando sua página for aprovada.'}</div>`}
+      <form class="panel novo" novalidate><div class="panel-head"><h2>Criar acesso</h2><a class="btn small outline" href="#/painel/fotos?id=${ev.id}">Fotos do evento</a></div><div class="form-grid">${field('gc', 'Nome do cliente', 'maxlength="120" autocomplete="off" placeholder="Ex.: Helena e Rafael"')}${field('gp', 'Senha', 'maxlength="60" autocomplete="off" autocapitalize="none"', 'Mínimo de 6 caracteres. Anote agora: depois ela não aparece mais.')}${field('gn', 'Fotos deste cliente (opcional)', 'autocomplete="off" placeholder="Ex.: 1-40, 55"', 'Deixe vazio para mostrar todas as fotos do evento, inclusive as que você enviar depois.', 'full')}</div>
+        <p class="form-error" aria-live="assertive" style="margin-top:.8rem"></p><button class="btn" type="submit">Criar acesso</button></form>
+      <div class="panel"><div class="panel-head"><h2>${gs.length} ${gs.length === 1 ? 'acesso' : 'acessos'}</h2></div>${gs.length ? table(['Cliente', 'Fotos', 'Seleções', 'Ações'], gs.map((g) => [`<b>${esc(g.cliente)}</b>`, g.todas ? `Todas (${g.fotos})` : g.fotos, g.selecoes.length,
+        `<span class="actions-cell"><button class="btn small outline" data-l="${g.id}">Copiar link</button><button class="btn small outline" data-p="${g.id}">Trocar senha</button><button class="btn small outline" data-d="${g.id}">Excluir</button></span>`])) : empty('Nenhum acesso ainda', 'Crie o primeiro e mande o link e a senha para o cliente.')}</div>
+      <div class="panel"><div class="panel-head"><h2>Seleções recebidas</h2></div>${gs.flatMap((g) => g.selecoes.map((s) => ({ g, s }))).sort((x, y) => y.s.id - x.s.id).map(({ g, s }) => `<div class="order-row"><div><p class="t">${esc(g.cliente)}, ${s.numeros.length} ${s.numeros.length === 1 ? 'foto' : 'fotos'}</p><p class="s">${quando(s.criado_em)}</p><p>Fotos ${faixas(s.numeros)}</p>${s.recado ? `<p style="white-space:pre-line;overflow-wrap:anywhere">“${esc(s.recado)}”</p>` : ''}</div><span style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">${status(s.atendida ? 'ativo' : 'pendente', s.atendida ? 'Atendida' : 'Nova')}<button class="btn small outline" data-a="${s.id}|${s.atendida ? '' : '1'}">${s.atendida ? 'Reabrir' : 'Marcar como atendida'}</button></span></div>`).join('') || empty('Nenhuma seleção ainda', 'Quando o cliente escolher as fotos, a lista aparece aqui.')}</div>`);
+    const entrega = (id, senha) => modal(`<h2>Mande para o cliente</h2><p class="muted">Copie agora: a senha não aparece de novo.</p><textarea class="input" readonly rows="4">Suas fotos estão prontas!\n${esc(link(id))}\nSenha: ${esc(senha)}</textarea>`);
+    onSubmit($('.novo'), async () => {
+      const cliente = $('#gc').value.trim(), senha = $('#gp').value.trim(), n = $('#gn').value.trim(); if (cliente.length < 2) return 'Digite o nome do cliente.'; if (senha.length < 6) return 'Use uma senha com 6 ou mais caracteres.';
+      const l = n ? numeros(n) : null; if (n && !l) return 'Escreva os números das fotos assim: 1-40, 55.';
+      const id = await ok(sb.rpc('criar_galeria', { p_evento: ev.id, p_cliente: cliente, p_senha: senha, p_numeros: l })); await recarrega(); entrega(id, senha);
+    });
+    $$('[data-l]').forEach((b) => b.onclick = () => share(link(b.dataset.l), `Galeria de ${de(b.dataset.l).cliente}`));
+    $$('[data-p]').forEach((b) => agir(b, async () => { const s = prompt(`Nova senha para ${de(b.dataset.p).cliente} (6 ou mais caracteres). A senha antiga para de funcionar.`); if (s === null) return; await ok(sb.rpc('trocar_senha_galeria', { p_galeria: b.dataset.p, p_senha: s })); entrega(b.dataset.p, s.trim()); }));
+    $$('[data-d]').forEach((b) => agir(b, async () => { if (!confirm(`Excluir o acesso de ${de(b.dataset.d).cliente}? O link para de funcionar e as seleções dele somem. As fotos continuam.`)) return; await ok(sb.from('galerias').delete().eq('id', b.dataset.d)); await recarrega(); toast('Acesso excluído.'); }));
+    $$('[data-a]').forEach((b) => agir(b, async () => { const [id, v] = b.dataset.a.split('|'); await ok(sb.from('selecoes').update({ atendida: !!v }).eq('id', +id)); await recarrega(); }));
   };
   views['painel/vendas'] = async () => {
     if (!guarda('fotografo')) return; const vivo = atual(), ps = await ok(PAGOS().eq('fotografo_id', me.id)); if (!vivo()) return;
@@ -469,7 +569,7 @@
   };
   views['admin/eventos'] = async () => {
     if (!guarda('admin')) return; const vivo = atual(), [evs, fs] = await Promise.all([ok(sb.from('eventos').select(COLS_EV).order('data', { ascending: false }).limit(500)), ok(sb.rpc('admin_fotografos'))]); if (!vivo()) return; const por = Object.fromEntries(fs.map((f) => [f.id, f]));
-    shell('eventos', 'Eventos', 'Todos os eventos dos fotógrafos. Remova do ar o que descumprir as regras. Nome, fotos e marcações são editados pelo próprio fotógrafo, na conta dele.', `<div class="panel">${evs.length ? table(['Evento', 'Fotógrafo', 'Data', 'Situação', 'Ações'], evs.map((e) => [`<b>${esc(e.titulo)}</b><br><span class="hint">${local(e)}</span>`, esc((por[e.fotografo_id] || {}).marca), dia(e.data), situacao(e, por[e.fotografo_id]), `<span class="actions-cell"><a class="btn small outline" href="#/evento/${e.id}">Ver</a><button class="btn small outline" data-r="${e.id}|${e.removido ? '' : '1'}">${e.removido ? 'Devolver ao ar' : 'Remover do ar'}</button></span>`])) : empty('Nenhum evento ainda', 'Os eventos dos fotógrafos aparecem aqui.')}</div>`);
+    shell('eventos', 'Eventos', 'Todos os eventos dos fotógrafos. Remova do ar o que descumprir as regras. Nome, fotos e marcações são editados pelo próprio fotógrafo, na conta dele.', `<div class="panel">${evs.length ? table(['Evento', 'Fotógrafo', 'Data', 'Situação', 'Ações'], evs.map((e) => [`<b>${esc(e.titulo)}</b><br><span class="hint">${local(e)}</span>`, esc((por[e.fotografo_id] || {}).marca), dia(e.data), situacao(e, por[e.fotografo_id]), `<span class="actions-cell">${e.tipo === 'privado' ? '' : `<a class="btn small outline" href="#/evento/${e.id}">Ver</a>`}<button class="btn small outline" data-r="${e.id}|${e.removido ? '' : '1'}">${e.removido ? 'Devolver ao ar' : 'Remover do ar'}</button></span>`])) : empty('Nenhum evento ainda', 'Os eventos dos fotógrafos aparecem aqui.')}</div>`);
     $$('[data-r]').forEach((b) => agir(b, async () => { const [id, r] = b.dataset.r.split('|'); await ok(sb.rpc('admin_remover_evento', { p_evento: id, p_removido: !!r })); await views['admin/eventos'](); toast('Evento atualizado.'); }));
   };
   views['admin/vendas'] = async () => {
