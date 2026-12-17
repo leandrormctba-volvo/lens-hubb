@@ -95,7 +95,7 @@
   const empty = (t, p, b = '') => `<div class="empty"><h2>${t}</h2><p>${p}</p>${b}</div>`;
   const table = (heads, rows) => `<div class="table-wrap"><table class="data"><thead><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td data-label="${heads[i]}"><span>${c}</span></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const status = (cls, t) => `<span class="status ${cls}">${t}</span>`;
-  const capa = (e) => e.capa ? `<img src="${previa(e.id, e.capa)}" alt="" loading="lazy">` : '<img src="../assets/img/lenshubb-icone.svg" alt="" style="object-fit:contain;padding:22%">';
+  const capa = (e, ja) => e.capa ? `<img src="${previa(e.id, e.capa)}" alt="" ${ja ? '' : 'loading="lazy"'}>` : '<img src="../assets/img/lenshubb-icone.svg" alt="" style="object-fit:contain;padding:22%">';
   const local = (e) => `${e.local && e.local !== e.cidade ? esc(e.local) + ', ' : ''}${esc(e.cidade)} – ${esc(e.uf)}`;
   const card = (e, marca) => `<a class="card" href="#/evento/${e.id}"><div class="cover">${capa(e)}<span class="tag sale">${brl(e.preco)} por foto</span></div><div class="body"><h2>${esc(e.titulo)}</h2>
       <span class="meta-line">${ICON.pin}<span>${local(e)}</span></span><span class="meta-line">${ICON.cal}<span>${dia(e.data)}</span></span><span class="meta-line">${ICON.camera}<span>${esc(marca)}</span></span></div></a>`;
@@ -131,7 +131,7 @@
   const views = {};
   let vez = 0;                                   // evita que uma tela lenta escreva por cima da seguinte
   const atual = () => { const v = vez; return () => v === vez; };
-  const marcas = async (evs) => { const ids = [...new Set(evs.map((e) => e.fotografo_id))]; return ids.length ? Object.fromEntries((await ok(sb.from('fotografos').select('id,marca,endereco').in('id', ids))).map((f) => [f.id, f])) : {}; };
+  const marcas = async (evs) => { const ids = [...new Set(evs.map((e) => e.fotografo_id))]; return ids.length ? Object.fromEntries((await ok(sb.from('fotografos').select('id,marca,endereco,situacao').in('id', ids))).map((f) => [f.id, f])) : {}; };
   const emVenda = () => sb.from('eventos').select(COLS_EV).eq('oculto', false).eq('removido', false).order('data', { ascending: false }).limit(300);
 
   views[''] = async () => {
@@ -158,9 +158,9 @@
     const ev = (await ok(sb.from('eventos').select(COLS_EV).eq('id', id)))[0]; if (!vivo()) return; if (!ev) return views.nada();
     const dono = (await marcas([ev]))[ev.fotografo_id]; ev.marca = dono ? dono.marca : ''; if (!vivo()) return;
     const esporte = ESPORTE.includes(ev.categoria), POR = 48; let fotos = [], filtro = null, acabou = false;
-    const noAr = !ev.oculto && !ev.removido && !(me && me.fotografo && me.id === ev.fotografo_id && me.fotografo.situacao !== 'ativo');
+    const noAr = !ev.oculto && !ev.removido && !!dono && dono.situacao === 'ativo';
     main.innerHTML = `<div class="wrap"><p class="crumbs"><a href="#/">Encontrar fotos</a> / ${esc(ev.titulo)}</p>
-      <section class="event-head">${capa(ev)}<div><h1>${esc(ev.titulo)}</h1><div class="meta"><span class="meta-line">${ICON.pin}<span>${local(ev)}</span></span><span class="meta-line">${ICON.cal}<span>${dia(ev.data)}</span></span>
+      <section class="event-head">${capa(ev, true)}<div><h1>${esc(ev.titulo)}</h1><div class="meta"><span class="meta-line">${ICON.pin}<span>${local(ev)}</span></span><span class="meta-line">${ICON.cal}<span>${dia(ev.data)}</span></span>
         <span class="meta-line by">${ICON.camera}<span>Fotos de <a href="#/fotografo/${esc(dono ? dono.endereco : '')}">${esc(ev.marca)}</a></span></span></div>
         ${noAr ? '' : '<p class="notice" style="margin:.8rem 0 0">Prévia: este evento ainda não aparece para o público.</p>'}
         <div class="price-line"><span class="pill accent">${brl(ev.preco)} por foto</span><span class="pill">4 ou mais: no máximo ${brl(ev.preco_pacote)}</span></div></div></section>
